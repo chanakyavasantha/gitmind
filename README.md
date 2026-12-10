@@ -118,6 +118,31 @@ python3 cli/query.py stale --days 90
 
 ---
 
+### Semantic commit search
+
+With Ollama running locally, pull the embedding model and run the query CLI
+from the repository you want to search.
+
+```bash
+python3 -m pip install requests
+ollama pull embeddinggemma
+python3 cli/query.py search "How does the first commit get analyzed?" --limit 5 --json
+```
+
+The first search embeds commits reachable from the current checkout. Later
+searches reuse embeddings in `.gitmind/history-search.sqlite3`. GitMind adds
+summary fields when a history entry matches a reachable commit SHA. Older
+entries pointing to a pre-amend SHA still have searchable Git history, but
+their summaries are omitted.
+
+For coding agents, add this instruction to your project's agent guidance:
+“When investigating a past implementation or decision, run GitMind's
+`query.py search` with `--json`. Verify the relevant results with `git show <sha>`.
+Treat `why_it_likely_changed` as inferred rationale.”
+
+To search another repository, run the same command from that repository with
+the absolute path to GitMind's `cli/query.py`.
+
 ## Generated Docs And Dashboard
 
 gitmind now keeps both human-readable docs and machine-readable architecture state in the repo.

@@ -6,15 +6,19 @@ Usage:
   python cli/query.py files <feature>   - show files touched by a feature
   python cli/query.py history           - show commit history with summaries
   python cli/query.py stale [--days N]  - show features with no recent activity
+  python cli/query.py search QUERY      - search commit history with local embeddings
 """
 
+import argparse
+import sqlite3
+import subprocess
 import sys
 import os
 import json
 from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "core"))
-from metadata import load
+from metadata import _repo_root, load
 
 
 def cmd_features():
@@ -70,6 +74,43 @@ def cmd_stale(days=90):
         print("  None found.")
 
 
+def cmd_search(args):
+    from history_search import search_history
+
+    parser = argparse.ArgumentParser(prog="query.py search")
+    parser.add_argument("query", help="Natural-language history question")
+    parser.add_argument("--limit", type=int, default=5)
+    parser.add_argument(
+        "--json", action="store_true", help="Emit JSON for tools and agents"
+    )
+    options = parser.parse_args(args)
+    if options.limit < 1 or not options.query.strip():
+        parser.error("provide a nonempty query and a positive limit")
+    try:
+        results = search_history(
+            _repo_root(), load().get("history", []), options.query, options.limit
+        )
+    except (
+        RuntimeError,
+        OSError,
+        ValueError,
+        subprocess.CalledProcessError,
+        sqlite3.Error,
+    ) as exc:
+        parser.exit(1, f"gitmind search: {exc}\n")
+    if options.json:
+        print(json.dumps(results, indent=2))
+        return
+    if not results:
+        print("No commits to search.")
+    for result in results:
+        print(f"{result['sha']}  {result['date'][:10]}  {result['subject']}")
+        if result.get("what_changed"):
+            print(f"  {result['what_changed']}")
+        if result.get("why_it_likely_changed"):
+            print(f"  Inferred rationale: {result['why_it_likely_changed']}")
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     if not args:
@@ -78,7 +119,9 @@ if __name__ == "__main__":
 
     cmd = args[0]
 
-    if cmd == "features":
+    if cmd == "search":
+        cmd_search(args[1:])
+    elif cmd == "features":
         cmd_features()
     elif cmd == "files" and len(args) > 1:
         cmd_files(args[1])
